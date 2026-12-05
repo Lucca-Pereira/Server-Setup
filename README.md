@@ -1,6 +1,4 @@
-<img width="1448" height="2048" alt="WhatsApp Image 2026-12-05 at 23 03 07" src="https://github.com/user-attachments/assets/03da5c2d-c5f7-4efe-9f79-638943f3cfb5" />
-<img width="1600" height="1131" alt="WhatsApp Image 2026-12-05 at 12 05 54" src="https://github.com/user-attachments/assets/31890928-809d-4e94-847b-02b89cb41404" />
-
+<img width="100%" alt="Two 3D printers with the NAS server between them" src="https://github.com/user-attachments/assets/31890928-809d-4e94-847b-02b89cb41404" />
 
 # Homelab
 
@@ -11,15 +9,16 @@ This repo documents how it is built and why. Everything under `stacks/`, `script
 ## Contents
 
 1. [At a glance](#at-a-glance)
-2. [Architecture](#architecture)
-3. [Services](#services)
-4. [Networking and access](#networking-and-access)
-5. [Storage and data layout](#storage-and-data-layout)
-6. [Host layer](#host-layer)
-7. [Monitoring and automation](#monitoring-and-automation)
-8. [Security](#security)
-9. [Repo layout](#repo-layout)
-10. [Reproducing it](#reproducing-it)
+2. [Components](#components)
+3. [Architecture](#architecture)
+4. [Services](#services)
+5. [Networking and access](#networking-and-access)
+6. [Storage and data layout](#storage-and-data-layout)
+7. [Host layer](#host-layer)
+8. [Monitoring and automation](#monitoring-and-automation)
+9. [Security](#security)
+10. [Repo layout](#repo-layout)
+11. [Reproducing it](#reproducing-it)
 
 ## At a glance
 
@@ -32,6 +31,30 @@ This repo documents how it is built and why. Everything under `stacks/`, `script
 | Monitoring | Cron-driven health checks, push alerts through ntfy, Glances |
 | Hardening | SSH keys only, no root login, fail2ban, ufw, unattended upgrades, Lynis audits |
 | Idle footprint | About 2.6 GB of 16 GB RAM for the whole stack |
+
+## Components
+
+<table>
+<tr>
+<td width="480" valign="top">
+
+<img width="1127" height="1176" alt="WhatsApp Image 2026-12-05 at 23 03 07" src="https://github.com/user-attachments/assets/877ff3bf-3154-40fd-b90b-2c1535652f99" />
+
+</td>
+<td valign="top">
+
+* CPU: AMD Ryzen 5 2600
+* Motherboard: Gigabyte B450M DS3H (AM4)
+* RAM: 16GB DDR4
+* GPU: GTX 1050 Ti, on a PCIe x4 slot
+* OS drive: Kingston A400 240GB SSD
+* Storage: Seagate 5TB enterprise HDD, mounted at `/mnt/storage`
+* Case: custom 3D-printed
+* Software: headless Debian Trixie, with every service running in Docker Compose
+
+</td>
+</tr>
+</table>
 
 ## Architecture
 
