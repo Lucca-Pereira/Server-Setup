@@ -1,3 +1,7 @@
+<img width="1448" height="2048" alt="WhatsApp Image 2026-12-05 at 23 03 07" src="https://github.com/user-attachments/assets/03da5c2d-c5f7-4efe-9f79-638943f3cfb5" />
+<img width="1600" height="1131" alt="WhatsApp Image 2026-12-05 at 12 05 54" src="https://github.com/user-attachments/assets/31890928-809d-4e94-847b-02b89cb41404" />
+
+
 # Homelab
 
 A single-node, Docker-based home server that I build, run and maintain: personal cloud storage, phone backup, network-wide DNS filtering, 3D-printer remote access, the backend for an Android app I wrote (which doubles as an MCP server for Claude), and the monitoring and hardening around all of it.
