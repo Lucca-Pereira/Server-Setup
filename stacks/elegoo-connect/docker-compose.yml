@@ -1,0 +1,40 @@
+# Centauri Carbon (mainboard MAC <PRINTER_MAC>). PRINTER_IP lives in .env
+# and is kept current by /usr/local/bin/update-printer-ip.sh.
+x-socat: &socat
+  image: alpine/socat:latest
+  restart: unless-stopped
+  network_mode: host
+
+# Forwards like socat, and keeps a copy of the gcode a slicer uploads (see tee.py).
+x-tee: &tee
+  image: python:3.13-alpine
+  restart: unless-stopped
+  network_mode: host
+  init: true   # so it stops at once
+  read_only: true
+  cap_drop: [ALL]
+  cap_add: [NET_BIND_SERVICE]   # port 80
+  security_opt: ["no-new-privileges:true"]
+  volumes:
+    - ./tee.py:/tee.py:ro
+    - /mnt/storage/centauri-gcode:/gcode
+
+services:
+  elegoo-connect:
+    image: octoeverywhere/octoeverywhere:latest
+    container_name: elegoo-connect
+    restart: unless-stopped
+    environment:
+      - COMPANION_MODE=elegoo
+      - PRINTER_IP=${PRINTER_IP}
+    volumes:
+      - /mnt/storage/elegoo-connect:/data
+  web:
+    <<: *tee
+    command: python /tee.py 80 ${PRINTER_IP}
+  ws:
+    <<: *tee
+    command: python /tee.py 3030 ${PRINTER_IP}
+  video:
+    <<: *socat
+    command: TCP-LISTEN:3031,bind=127.0.0.1,fork,reuseaddr TCP:${PRINTER_IP}:3031

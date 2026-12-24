@@ -2,9 +2,11 @@
 
 # Homelab
 
-A single-node, Docker-based home server that I build, run and maintain: personal cloud storage, phone backup, network-wide DNS filtering, 3D-printer remote access, the backend for an Android app I wrote (which doubles as an MCP server for Claude), and the monitoring and hardening around all of it.
+A single-node, Docker-based home server that I build, run and maintain: NAS storage for the household, remote access to two 3D printers, a modded Minecraft server that sleeps when nobody is playing, a local LLM, and a 3D dashboard of my desk that I wrote to tie it together.
 
-This repo documents how it is built and why. Everything under `stacks/`, `scripts/` and `host/` is a sanitized copy of what is actually running: secrets, IP addresses, MAC addresses and the tailnet name are replaced by placeholders.
+This repo documents how it is built and why. Everything under `stacks/`, `scripts/` and `host/` is a sanitized copy of what is actually running: secrets, IP addresses, MAC addresses, user names and the tailnet name are replaced by placeholders.
+
+> **December 2026: rebuilt.** The system drive died, so the server was reinstalled on a new SSD; the data disk survived. This describes the new install. What the old one ran and this one doesn't is listed under [What changed in the rebuild](#what-changed-in-the-rebuild).
 
 ## Contents
 
@@ -15,22 +17,22 @@ This repo documents how it is built and why. Everything under `stacks/`, `script
 5. [Networking and access](#networking-and-access)
 6. [Storage and data layout](#storage-and-data-layout)
 7. [Host layer](#host-layer)
-8. [Monitoring and automation](#monitoring-and-automation)
+8. [Automation](#automation)
 9. [Security](#security)
-10. [Repo layout](#repo-layout)
-11. [Reproducing it](#reproducing-it)
+10. [What changed in the rebuild](#what-changed-in-the-rebuild)
+11. [Repo layout](#repo-layout)
+12. [Reproducing it](#reproducing-it)
 
 ## At a glance
 
 | | |
 |---|---|
-| Hardware | AMD Ryzen 5 2600 (6C/12T), 16 GB RAM, 207 GB SSD (OS) + 4.6 TB HDD (data) |
+| Hardware | AMD Ryzen 5 2600 (6C/12T), 16 GB RAM, GTX 1050 Ti, 120 GB SSD (OS) + 5 TB HDD (data) |
 | OS | Debian 13, kernel 6.12 |
 | Runtime | Docker + Compose, one compose project per service |
-| Remote access | Tailscale for private access, Tailscale Funnel for one public endpoint |
-| Monitoring | Cron-driven health checks, push alerts through ntfy, Glances |
-| Hardening | SSH keys only, no root login, fail2ban, ufw, unattended upgrades, Lynis audits |
-| Idle footprint | About 2.6 GB of 16 GB RAM for the whole stack |
+| Remote access | Tailscale, with no Funnel endpoints; OctoEverywhere for one printer |
+| Dashboards | Desk HUD (my own), Homepage, Portainer |
+| Idle footprint | About 0.7 GB of RAM for all containers while Minecraft sleeps |
 
 ## Components
 
@@ -47,7 +49,7 @@ This repo documents how it is built and why. Everything under `stacks/`, `script
 * Motherboard: Gigabyte B450M DS3H (AM4)
 * RAM: 16GB DDR4
 * GPU: GTX 1050 Ti, on a PCIe x4 slot
-* OS drive: Kingston A400 240GB SSD
+* OS drive: Patriot Burst Elite 120GB SSD
 * Storage: Seagate 5TB enterprise HDD, mounted at `/mnt/storage`
 * Case: custom 3D-printed
 * Software: headless Debian Trixie, with every service running in Docker Compose
@@ -60,154 +62,161 @@ This repo documents how it is built and why. Everything under `stacks/`, `script
 
 ```mermaid
 flowchart TB
-    net([Internet])
     subgraph clients[My devices]
         phone[Phone]
         pc[PC / laptop]
     end
+    lan([LAN clients])
 
-    net -->|Tailscale Funnel :443| ko
-    phone & pc ==>|Tailscale / WireGuard| ts[tailscaled]
-    lan([LAN clients]) --> host
+    phone & pc ==>|Tailscale / WireGuard| serve
+    lan --> smb & router
 
     subgraph host[Debian host]
-        ts --> serve[Tailscale serve<br/>TLS termination]
-        serve --> nc[Nextcloud<br/>nginx + app + MariaDB]
-        serve --> op[OctoPrint]
+        serve[Tailscale serve]
+        serve --> hud[Desk HUD]
         serve --> hp[Homepage]
-        ko[ko-sync<br/>FastAPI + MCP + SQLite<br/>127.0.0.1:8090]
-        st[Syncthing] --> smb[Samba share]
-        ph[Pi-hole DNS]
-        hm[Homarr]
-        ol[Ollama<br/>host systemd unit]
-        mon[cron: wellness-alert<br/>update-printer-ip]
+        serve --> pt[Portainer]
+        serve --> op[OctoPrint]
+        serve --> ol[Ollama]
+        serve --> so[printer relays]
+        hud --> gl[Glances]
+        hud --> tapo[tapo]
+        hud --> op
+        router[mc-router] -->|wakes and stops| mc[Minecraft]
+        smb[Samba]
+        oe[OctoEverywhere companion]
+        cron[cron: update-printer-ip]
     end
 
-    mon -->|push| ntfy([ntfy])
-    host --- ssd[(SSD: OS + Docker)]
-    host --- hdd[(HDD /mnt/storage: service data)]
+    op -->|USB| ender[Ender-3 V3 SE]
+    so & oe & hud --> cc[Centauri Carbon]
+    cron -.->|finds it by MAC| cc
+    tapo --> plugs[Smart plugs]
 ```
 
 The design rules are few and applied everywhere:
 
 - **One compose project per service**, so each can be rebuilt, broken or moved without touching the others.
-- **Data on the big disk**, in `/mnt/storage/<service>/`, as bind mounts. Backing up or migrating a service is copying one directory.
-- **Nothing is port-forwarded on the router.** Private services are reached over Tailscale. The single public endpoint goes through Tailscale Funnel.
-- **Containers bind to localhost** wherever possible, and Tailscale publishes them. Docker's `restart: unless-stopped` plus a boot-ordering-safe design means the box recovers from a reboot unattended.
+- **Data on the big disk**, in `/mnt/storage/<service>/`, as bind mounts. This is what made the rebuild easy: the system drive was lost and the service data was not.
+- **Private by default.** Web services are reached over Tailscale, and nothing uses Tailscale Funnel.
+- **Containers bind to localhost** wherever possible, and Tailscale publishes them. Localhost always exists at boot, so a container never fails because `tailscaled` was not up yet.
 
 ## Services
 
 | Service | Purpose | Reached via | Config |
 |---|---|---|---|
-| Nextcloud + MariaDB + nginx | Personal cloud storage | Tailnet HTTPS, LAN :8080 | [`stacks/nextcloud`](stacks/nextcloud) |
-| Syncthing | Phone-to-server photo and file backup | LAN / tailnet, UI :8384 | [`stacks/syncthing`](stacks/syncthing) |
-| Samba | Exposes the synced files as a network share | LAN :445 | [`stacks/samba`](stacks/samba) |
-| Pi-hole | Network-wide DNS filtering | LAN / tailnet, :53 | [`stacks/pihole`](stacks/pihole) |
-| ko-sync | Backend for my Android app and an MCP server for Claude | Public (Funnel) | [`stacks/ko-sync`](stacks/ko-sync) |
-| OctoPrint + mjpg-streamer | USB-connected 3D printer and webcam | Tailnet HTTPS | [`stacks/octoprint`](stacks/octoprint) |
-| OctoEverywhere companion + socat | Remote access to a LAN-attached printer | Outbound + tailnet proxy | [`stacks/elegoo-connect`](stacks/elegoo-connect) |
-| Homarr | Service launcher dashboard | LAN / tailnet, :7575 | [`stacks/Homarr`](stacks/Homarr) |
-| Ollama | Local LLM runtime for a side project (host service, CPU only) | LAN / tailnet, :11434 | [`host/ollama.service`](host/ollama.service) |
-| Glances | System metrics web UI (host service) | LAN / tailnet, :61208 | n/a |
+| Desk HUD | 3D model of my desk with live printer and server status | Tailnet HTTPS :8445 | [`stacks/desk-hud`](stacks/desk-hud) |
+| Homepage | Service launcher | Tailnet HTTPS :3443 | [`stacks/homepage`](stacks/homepage) |
+| Portainer | Container management and logs | Tailnet HTTPS :9443 | [`stacks/portainer`](stacks/portainer) |
+| OctoPrint | USB-connected Ender-3 V3 SE | Tailnet HTTPS :10000 | [`stacks/octoprint`](stacks/octoprint) |
+| OctoEverywhere companion + relays | Remote access to the network-attached Centauri Carbon | Outbound + tailnet :80, :3030, :3031 | [`stacks/elegoo-connect`](stacks/elegoo-connect) |
+| Minecraft + mc-router | Modded server that sleeps when empty | LAN / tailnet :25565 | [`stacks/minecraft`](stacks/minecraft) |
+| Ollama | Local LLM runtime | Tailnet :11434 | [`stacks/ollama`](stacks/ollama) |
+| Glances | Process, CPU, RAM and GPU data for Desk HUD | Localhost only | [`stacks/glances`](stacks/glances) |
+| tapo | Reads and switches the smart plugs for Desk HUD | Localhost only | [`stacks/tapo`](stacks/tapo) |
+| Samba | NAS shares: one per person plus a shared one | LAN / tailnet :445 | [`host/smb.conf`](host/smb.conf) |
 
 Notes on the less obvious ones:
 
-**Nextcloud.** MariaDB 11 with `READ-COMMITTED` isolation and row-based binary logging, as Nextcloud recommends. An nginx reverse proxy raises the upload limit to 10 GB and extends timeouts for big transfers. The app has a fixed container IP on a dedicated subnet, so the proxy config does not depend on Docker DNS.
+**Desk HUD.** A three.js page showing my desk in 3D. Pressing a printer opens its web interface; pressing the server shows live processes, temperatures and GPU use. While a printer runs, the model shows the real object growing on the bed, built from the sliced file. The backend is Python using only the standard library, in a read-only container with every capability dropped. The desk model is generated by code, in [`desk-model`](desk-model). See [its README](stacks/desk-hud/README.md) for where each value comes from.
 
-**Syncthing and Samba.** Syncthing is the phone backup path: peer-to-peer, and a failing folder is visible in its UI. Samba exposes the received folder on the LAN so the same files are reachable from Windows without a second copy.
+**Smart plugs.** The two printers and the server sit behind Tapo plugs. The `tapo` container has no login, so it listens on localhost only, and Desk HUD passes requests on for a single Tailscale login. Each plug is checked by MAC address before use, and the server's own plug is view-only, so the server can't switch itself off.
 
-**ko-sync.** The backend for a personal Android kitchen and fitness app I wrote in Kotlin ([source](https://github.com/Lucca-Pereira/KO)). The phone is the source of truth and syncs its Room database to this service over HTTPS with a bearer token. The same service is a FastMCP server, so Claude can read and write pantry, recipes, meal plans and food logs from chat, authenticated with Google OAuth restricted to an email allow-list. Python 3.12, FastAPI, SQLite on a Docker volume. It is the only publicly reachable service.
+**Minecraft.** The Better MC [BMC6] pack on NeoForge. It is the heaviest thing on the box, so `mc-router` owns port 25565, stops the server after 5 minutes with nobody on, and starts it again when someone joins (about a minute). Starting containers normally means handing over the Docker socket, which equals root. Here the router goes through a socket proxy on an internal network, and [`socket-proxy.cfg`](stacks/minecraft/socket-proxy.cfg) allows only reading, starting and stopping containers.
 
-**Printers.** OctoPrint drives a printer over USB serial, with a separate container streaming the webcam. A second, network-attached printer is reached through the OctoEverywhere companion plus a small `socat` container that forwards the printer's port onto the Tailscale address. That printer gets a new DHCP lease on every power-on, so a cron script keeps the config pointed at it (see [monitoring](#monitoring-and-automation)).
+**Printers.** The Ender is driven by OctoPrint over USB serial. The Centauri Carbon is on the network: small relays put its web interface, control socket and video on the tailnet. The web and control relays are [`tee.py`](stacks/elegoo-connect/tee.py), which also keeps a copy of the gcode a slicer uploads, because the printer refuses downloads while it prints and Desk HUD needs the file to draw the object. Its address changes, so a cron script keeps the config pointed at it (see [automation](#automation)).
 
-**Ollama.** Runs on the host as a user-level systemd unit rather than in Docker, with lingering enabled so it starts at boot without a login. Models stay warm for 30 minutes after use.
+**Ollama.** Runs `gemma4:e4b` at about 10 tokens/s, on the CPU. The GPU is passed into the container, but this Ollama version needs NVIDIA driver 570 or newer and Debian 13 ships 550.
 
 ## Networking and access
 
-Three ways in:
+| Path | What uses it |
+|---|---|
+| Tailscale (WireGuard) | All my own devices, anywhere; the default for everything |
+| LAN | Samba and Minecraft |
 
-| Path | What uses it | Notes |
+How services are published on the tailnet ([`host/tailscale-serve.sh`](host/tailscale-serve.sh)):
+
+| Tailnet port | Backend | Service |
 |---|---|---|
-| Tailscale (WireGuard) | All my own devices, anywhere | Private; the default for everything |
-| Tailscale Funnel | ko-sync only | Public HTTPS on port 443, forwarded to `127.0.0.1:8090` |
-| LAN | Devices at home | Pi-hole DNS, Samba, direct service ports |
+| 3443 (HTTPS) | `localhost:3000` | Homepage |
+| 8445 (HTTPS) | `localhost:8095` | Desk HUD |
+| 9443 (HTTPS) | `localhost:9443` | Portainer |
+| 10000 (HTTPS) | `localhost:5000` | OctoPrint |
+| 11434 (HTTP) | `localhost:11434` | Ollama |
+| 80, 3030, 3031 (TCP) | same port on localhost | Centauri Carbon web, control, video |
 
-How services are published on the tailnet (`host/tailscale-serve.sh`):
+For the HTTPS ports Tailscale terminates TLS and provides the certificates, so there is no certificate management on the host.
 
-| Tailnet HTTPS port | Backend | Service | Audience |
-|---|---|---|---|
-| 443 | `localhost:8090` | ko-sync | Public (Funnel) |
-| 8444 | `localhost:8080` | Nextcloud | Tailnet only |
-| 10000 | `localhost:5000` | OctoPrint | Tailnet only |
-| 3443 | `localhost:3000` | Homepage | Tailnet only |
-
-Tailscale terminates TLS and provides the certificates, so no certificate management on the host.
-
-Why `ko-sync` binds to `127.0.0.1` rather than the Tailscale IP: an earlier version bound to the Tailscale address, and after a reboot Docker sometimes started before `tailscaled` had brought the address up. The bind failed and the container exited for good. Localhost always exists, and Funnel forwards to it.
-
-Pi-hole, Homarr and Homepage use host networking: Pi-hole needs real client addresses and the host's interfaces, and the dashboards need to reach other host services.
+Desk HUD and Glances use host networking: Desk HUD needs to reach the printer and the localhost-only services, and Glances reports on the host itself.
 
 ## Storage and data layout
 
 | Disk | Size | Holds |
 |---|---|---|
-| SSD (`/`) | 207 GB | OS, Docker images and containers, compose files in `~/docker/<service>/` |
-| HDD (`/mnt/storage`) | 4.6 TB | Per-service data: Nextcloud, Syncthing, Pi-hole, OctoPrint, Homepage config, printer companion state |
+| SSD (`/`) | 120 GB | OS, Docker images and containers, compose files in `~/docker/<service>/` |
+| HDD (`/mnt/storage`) | 5 TB | NAS shares and per-service data |
 
 - Compose files: `~/docker/<service>/docker-compose.yml`
 - Data: `/mnt/storage/<service>/`
-- Containers run as uid/gid 1000 where the image supports `PUID`/`PGID`, so data stays owned by my user rather than root.
-- Bind mounts are used for anything I care about. The exceptions are the Nextcloud database and ko-sync's SQLite file, which live on named Docker volumes.
+- The data disk is mounted with `nofail`, so the server still boots if the disk is missing.
+- Samba has a recycle bin: files deleted over the network move to `.deleted` in the same share.
 
-**Backups.** There is no off-site backup. Protection today is replication: phone photos exist on the phone and on the server through Syncthing, and code lives in Git. A proper 3-2-1 backup is the biggest open gap and is listed under [security](#security).
+**Backups.** There is no off-site backup, and the data disk has no redundancy. Configuration is kept in Git so the system can be rebuilt. A proper 3-2-1 backup of the data is the biggest open gap.
 
 ## Host layer
 
-Not everything is a container. Services on the host itself:
-
 | Component | Role |
 |---|---|
-| `tailscaled` | Private networking, serve and Funnel |
-| `sshd` | Key-only login, root login disabled |
-| `ufw` | Host firewall |
-| `fail2ban` | Bans repeated failed logins |
+| `tailscaled` | Private networking and `serve` |
+| `smbd` | NAS shares |
+| `sshd` | Remote administration |
+| `ufw` | Host firewall, deny by default ([`host/ufw.sh`](host/ufw.sh)) |
+| `fail2ban` | Bans repeated failed SSH logins |
 | `unattended-upgrades` | Automatic security updates |
-| `glances` | Metrics web UI, feeds the dashboards |
-| `ollama` (user unit) | Local LLM runtime |
-| `cron` | Alerting and self-healing jobs, see `host/crontab` |
+| `cron` | Runs the printer address updater |
+| NVIDIA driver + container toolkit | GPU access for Ollama and Glances |
 
-## Monitoring and automation
+## Automation
 
-Three cron jobs (`host/crontab`):
+**update-printer-ip** ([`scripts/update-printer-ip.sh`](scripts/update-printer-ip.sh)) runs every 2 minutes. It does a cheap TCP probe of the printer's last known address. Only if that fails does it ping the subnet, find the printer by MAC in the neighbour table, rewrite the `.env` file and restart the stack. `flock` stops two runs overlapping.
 
-| Schedule | Job | Purpose |
-|---|---|---|
-| Every 5 min | `wellness-alert` | Check the box, push to my phone if something is wrong |
-| Daily 09:00 | `wellness-alert --heartbeat` | "All OK" summary, so silence means the monitor is broken |
-| Every 2 min | `update-printer-ip.sh` | Keep the printer companion pointed at the printer's current IP |
-
-**wellness-alert** ([`scripts/wellness-alert`](scripts/wellness-alert)) checks disk (85%), memory (90%), CPU temperature (80 C), load per core, failed systemd units (system and user) and containers that are restarting, exited or unhealthy. It tracks open problems on disk: it alerts once when a problem appears, re-alerts every 6 hours if still open, and sends a recovery message when it clears, rather than paging every 5 minutes. Intentionally stopped services (OctoPrint between prints) are on an ignore list. It has `--dry` and `--test` flags, and the ntfy topic is stored outside the repo because the topic name is effectively the password.
-
-**wellness-check** ([`scripts/wellness-check`](scripts/wellness-check)) is the interactive version: one command printing uptime, load, memory, disk, failed units, container health, temperatures, top processes and recent journal errors.
-
-**update-printer-ip** ([`scripts/update-printer-ip.sh`](scripts/update-printer-ip.sh)) does a cheap TCP probe of the last known address. Only if that fails does it scan the subnet (nmap in a throwaway container), find the printer by MAC in the neighbour table and rewrite the compose file. The expensive path is rare.
-
-The split is deliberate: boring, frequent faults (a DHCP lease changing) are fixed automatically; anything else (full disk, crash loop, failed unit) pages me instead of being silently auto-fixed.
+**Minecraft sleep and wake** is handled by `mc-router`, described [above](#services).
 
 ## Security
 
-**Auditing.** I audit the host with [Lynis](https://cisofy.com/lynis/); the current hardening index is 71 out of 100. I treat the remaining suggestions as a backlog rather than a finished job.
+- Tailscale Funnel is not used; access is over the tailnet or the LAN. The one exception is the Centauri Carbon, which is also reachable through the OctoEverywhere cloud service.
+- Services without a login of their own bind to localhost and are only reachable through `tailscale serve`.
+- Samba accepts connections only from the LAN and the tailnet, and never maps unknown users to a guest.
+- The containers I wrote run as a normal user, read-only, with all capabilities dropped and `no-new-privileges`.
+- The host firewall denies incoming traffic by default and allows SSH and Samba from the LAN. Docker's published ports and tailnet traffic bypass `ufw`, so those are limited by what each container publishes and by Tailscale's access rules.
+- Security updates install automatically, except Docker and NVIDIA packages, which can restart containers or break GPU access until a reboot.
+- I audit the host with [Lynis](https://cisofy.com/lynis/); the current hardening index is 67 out of 100.
+- Secrets live in `.env` and `.secrets` files outside Git.
+
+## What changed in the rebuild
+
+| Before | Now |
+|---|---|
+| Homarr | Homepage, Desk HUD and Portainer |
+| Ollama as a host service | Ollama in a container |
+| Samba in a container | Samba on the host, with per-person shares |
+| Glances as a host service | Glances in a container, localhost only |
+| One public endpoint through Funnel (ko-sync) | No Funnel endpoint |
+
+Not part of the current install: Nextcloud, Syncthing, Pi-hole, ko-sync, the webcam stream, and the `wellness-alert` health checks with ntfy alerts.
 
 ## Repo layout
 
 ```
-stacks/        sanitized docker-compose files, one folder per service
-scripts/       health-check, alerting and self-healing scripts
-host/          crontab, Tailscale publishing commands, Ollama systemd unit
-docs/          longer write-ups of the sections above
-.env.example   names of the secrets each stack expects
+stacks/        sanitized compose files and app code, one folder per service
+desk-model/    code that generates the 3D desk model
+scripts/       printer address updater
+host/          firewall, fail2ban, update, kernel and Samba config, fstab line, cron job, Tailscale publishing commands
 ```
 
 ## Reproducing it
 
-Each stack is independent. Copy a folder, create a `.env` from `.env.example`, create its data directory with `sudo mkdir -p /mnt/storage/<service> && sudo chown 1000:1000 /mnt/storage/<service>`, and run `docker compose up -d`. Replace placeholders such as `<TAILSCALE_IP>`, `<PRINTER_IP>`, `<PRINTER_MAC>`, `<LAN_SUBNET>` and `<HOST>.<TAILNET>` with your own values. Then apply `host/tailscale-serve.sh` and install `host/crontab`.
+Each stack is independent. Copy a folder to `~/docker/<service>/`, create its `.env` or `.secrets` file from the `.example` next to it if there is one, create its data directory under `/mnt/storage/`, and run `docker compose up -d`. Desk HUD also needs an `octoprint.secrets` file and the `elegoo-connect` folder beside it.
+
+Replace placeholders such as `<TAILSCALE_IP>`, `<LAN_SUBNET>`, `<PRINTER_IP>`, `<PRINTER_MAC>` and `<HOST>.<TAILNET>` with your own values. Then run `host/tailscale-serve.sh`, and install `scripts/update-printer-ip.sh` to `/usr/local/bin/` and `host/update-printer-ip` to `/etc/cron.d/`.

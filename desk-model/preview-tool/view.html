@@ -1,0 +1,32 @@
+<!doctype html><meta charset=utf-8><canvas id=c></canvas><script type=module>
+import * as THREE from '/app/static/vendor/three.bundle.js';
+const say = (m) => fetch('/log', { method: 'POST', body: String(m) });
+addEventListener('error', (e) => say(e.message)); addEventListener('unhandledrejection', (e) => say(e.reason?.stack || e.reason));
+addEventListener('webglcontextcreationerror', (e) => say('GL: ' + e.statusMessage), true);
+const q = new URLSearchParams(location.search);
+const W = 1000, H = 800;
+const r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, preserveDrawingBuffer: true });
+r.setSize(W, H, false); r.shadowMap.enabled = true; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
+const s = new THREE.Scene(); s.background = new THREE.Color('#23262b');
+s.environment = new THREE.PMREMGenerator(r).fromScene(new THREE.RoomEnvironment(), 0.04).texture; s.environmentIntensity = 0.45;
+const sun = new THREE.DirectionalLight('#fff2dd', 2.4); sun.position.set(2.2, 3.4, 2.4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.normalBias = 0.004;
+Object.assign(sun.shadow.camera, { left: -1.6, right: 1.6, top: 1.6, bottom: -1.6, near: .5, far: 8 });
+const rim = new THREE.DirectionalLight('#8fb4ff', 1.4); rim.position.set(-2, 2, -2.5); s.add(sun, sun.target, rim);
+const m = (await new THREE.GLTFLoader().loadAsync('/' + (q.get('glb') || 'desk.glb'))).scene; s.add(m);
+let calls = 0, tris = 0;
+m.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } });
+const pose = JSON.parse(q.get('pose') || '{}'); // {node:[dx,dy,dz]}
+for (const [k, v] of Object.entries(pose)) { const n = m.children.find((c) => c.name === k); n.position.add(new THREE.Vector3(...v)); }
+sun.target.position.copy(new THREE.Box3().setFromObject(m).getCenter(new THREE.Vector3()));
+// shots: name:px,py,pz:tx,ty,tz:fov;...
+for (const shot of q.get('s').split(';')) {
+  const [name, p, t, f, wh] = shot.split(':'); // t: a target (3 numbers) or a rotation matrix (9, by column); wh: size
+  const [w, h] = wh ? wh.split('x').map(Number) : [W, H]; r.setSize(w, h, false);
+  const c = new THREE.PerspectiveCamera(+(f || 32), w / h, 0.02, 30);
+  c.position.set(...p.split(',').map(Number)); const T = t.split(',').map(Number);
+  if (T.length === 9) c.quaternion.setFromRotationMatrix(new THREE.Matrix4().set(T[0], T[3], T[6], 0, T[1], T[4], T[7], 0, T[2], T[5], T[8], 0, 0, 0, 0, 1)); else c.lookAt(...T);
+  r.render(s, c); calls = r.info.render.calls; tris = r.info.render.triangles;
+  await fetch('/save/' + (q.get('pre') || '') + name + '.png', { method: 'POST', body: r.domElement.toDataURL('image/png') });
+}
+window.done = `done calls=${calls} tris=${tris}`;
+</script>

@@ -1,0 +1,12 @@
+services:
+  octoprint:
+    image: octoprint/octoprint:latest
+    container_name: octoprint
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5000:80"
+    devices:
+      # Ender 3 V3 (CH340)
+      - /dev/serial/by-id/usb-1a86_USB_Serial-if00-port0:/dev/ttyUSB0
+    volumes:
+      - /mnt/storage/octoprint:/octoprint

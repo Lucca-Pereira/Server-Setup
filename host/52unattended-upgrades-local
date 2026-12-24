@@ -1,0 +1,15 @@
+// Security updates only; Docker and NVIDIA are updated by hand; never reboots by itself.
+#clear Unattended-Upgrade::Origins-Pattern;
+Unattended-Upgrade::Origins-Pattern {
+        "origin=Debian,codename=${distro_codename},label=Debian-Security";
+        "origin=Debian,codename=${distro_codename}-security,label=Debian-Security";
+};
+Unattended-Upgrade::Package-Blacklist {
+        "docker";
+        "containerd";
+        "runc";
+        "nvidia";
+        "libnvidia";
+        "libcuda";
+};
+Unattended-Upgrade::Automatic-Reboot "false";

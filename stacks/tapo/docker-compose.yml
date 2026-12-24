@@ -1,0 +1,26 @@
+# Tapo smart plugs for desk-hud. No login of its own, so localhost only:
+# desk-hud checks who is asking before it passes anything on.
+services:
+  tapo:
+    build: .
+    container_name: tapo
+    restart: unless-stopped
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      - "127.0.0.1:8096:8096"
+    environment:
+      HOME: /tmp
+      # name=ip,mac,mode   mode: switch, or view (can never be switched from here)
+      PLUGS: >-
+        centauri=<PLUG1_IP>,<PLUG1_MAC>,switch
+        server=<PLUG2_IP>,<PLUG2_MAC>,view
+        ender=<PLUG3_IP>,<PLUG3_MAC>,switch
+    volumes:
+      - type: bind
+        source: ./tapo.secrets     # TP-Link login; copy tapo.secrets.example
+        target: /run/tapo.secrets
+        read_only: true
+        bind: { create_host_path: false }

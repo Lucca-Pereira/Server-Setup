@@ -1,0 +1,68 @@
+services:
+  minecraft:
+    image: itzg/minecraft-server:java25
+    container_name: minecraft
+    restart: unless-stopped
+    tty: true
+    stdin_open: true
+    # No published port: players come in through the router below.
+    stop_grace_period: 2m
+    labels:
+      # Only the addresses listed here can wake the server (tailnet name, short name, tailnet IP, LAN IP).
+      mc-router.host: "<HOST>.<TAILNET>.ts.net,<HOST>,<TAILSCALE_IP>,<LAN_IP>"
+      mc-router.default: "true"
+      mc-router.network: minecraft_default
+      mc-router.auto-scale-wait-timeout: 5m
+    environment:
+      EULA: "TRUE"
+      TYPE: NEOFORGE
+      VERSION: "26.1.2"
+      NEOFORGE_VERSION: "26.1.2.116"
+      JVM_XX_OPTS: "-XX:-UseBASE64Intrinsics"
+      INIT_MEMORY: 2G
+      MAX_MEMORY: 8G
+      USE_AIKAR_FLAGS: "false"
+      MAX_PLAYERS: "8"
+      VIEW_DISTANCE: "16"
+      SIMULATION_DISTANCE: "6"
+      ALLOW_FLIGHT: "TRUE"
+    volumes:
+      - /mnt/storage/minecraft:/data
+
+  # Stops minecraft when nobody is on and starts it when someone joins.
+  router:
+    image: itzg/mc-router:1.58.5
+    container_name: minecraft-router
+    restart: unless-stopped
+    depends_on:
+      - socket-proxy
+    ports:
+      - "25565:25565"
+    environment:
+      IN_DOCKER: "true"
+      DOCKER_SOCKET: tcp://socket-proxy:2375
+      AUTO_SCALE_UP: "true"
+      AUTO_SCALE_DOWN: "true"
+      AUTO_SCALE_DOWN_AFTER: 5m
+      AUTO_SCALE_ASLEEP_MOTD: "Asleep. Join to wake it up (1-2 minutes)."
+      AUTO_SCALE_LOADING_MOTD: "Waking up, almost ready..."
+      AUTO_SCALE_WAKE_HOLD: 5m
+      AUTO_SCALE_WAKE_KICK_MESSAGE: "The server is waking up. Try again in a minute or two."
+    networks:
+      - default
+      - socket
+
+  # Only lets the router read, start and stop containers.
+  socket-proxy:
+    image: tecnativa/docker-socket-proxy@sha256:2cfd6b651b35e7721f16a1c7920e2892ba1d24f534c66395881e3777b6335774
+    container_name: minecraft-socket-proxy
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./socket-proxy.cfg:/usr/local/etc/haproxy/haproxy.cfg.template:ro
+    networks:
+      - socket
+
+networks:
+  socket:
+    internal: true

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>Desk</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="scene" aria-hidden="true"></canvas>
+<p id="loading" role="status">Loading the desk…</p>
+<nav id="tags" aria-label="Machines">
+  <button data-machine="ender"><i></i>Ender-3 V3 SE</button>
+  <button data-machine="server"><i></i>Server</button>
+  <button data-machine="centauri"><i></i>Centauri Carbon</button>
+</nav>
+<section id="panel" hidden tabindex="-1" aria-labelledby="title">
+  <header><h1 id="title"></h1><button id="close" aria-label="Close">×</button></header>
+  <div id="content"></div>
+</section>
+<script type="module" src="app.js"></script>
+</body>
+</html>

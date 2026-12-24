@@ -1,0 +1,13 @@
+services:
+  homepage:
+    image: ghcr.io/gethomepage/homepage:latest
+    container_name: homepage
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      HOMEPAGE_ALLOWED_HOSTS: <HOST>.<TAILNET>.ts.net:3443,localhost:3000
+    volumes:
+      - /mnt/storage/homepage/config:/app/config
+      - /mnt/storage:/mnt/storage:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro

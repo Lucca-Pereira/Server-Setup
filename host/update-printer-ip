@@ -1,0 +1,1 @@
+*/2 * * * * root /usr/bin/flock -n /run/update-printer-ip.lock /usr/local/bin/update-printer-ip.sh

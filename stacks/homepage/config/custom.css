@@ -1,0 +1,81 @@
+/* --- Glass cards with emerald edge --- */
+.service-card,
+.bookmark-card {
+  border: 1px solid rgba(16, 185, 129, 0.18);
+  border-radius: 14px;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.35);
+  transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
+}
+
+.service-card:hover,
+.bookmark-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(16, 185, 129, 0.55);
+  box-shadow: 0 6px 28px rgba(16, 185, 129, 0.18);
+}
+
+/* --- Group headers: accent bar --- */
+.services-group > h2,
+.bookmarks-group > h2 {
+  border-bottom: none;
+  padding-left: 10px;
+  border-left: 3px solid rgba(16, 185, 129, 0.8);
+  letter-spacing: 0.02em;
+}
+
+/* --- Camera --- */
+#camera-feed {
+  grid-column: span 2 / span 2;
+}
+
+#camera-feed > .service-card {
+  overflow: hidden !important;
+  height: 650px !important;
+  min-height: 650px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  padding: 0 !important;
+}
+
+#camera-feed > .service-card > div:not(:has(img)) {
+  flex-shrink: 0;
+}
+
+#camera-feed > .service-card > div:has(img) {
+  flex: 1 !important;
+  position: relative !important;
+  height: auto !important;
+  overflow: hidden !important;
+}
+
+/* Blurred feed snapshot as background for letterbox areas */
+#camera-feed > .service-card > div:has(img)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: url("http://<WEBCAM_IP>:8081/?action=snapshot");
+  background-size: cover;
+  background-position: center;
+  filter: blur(16px) brightness(0.5);
+  transform: scale(1.1);
+  z-index: 0;
+}
+
+img[src*="8081"].blur-md {
+  opacity: 0 !important;
+  filter: none !important;
+}
+
+img[src*="8081"].drop-shadow-2xl {
+  object-fit: contain !important;
+  width: 100% !important;
+  height: 100% !important;
+  position: relative !important;
+  z-index: 1;
+  border-radius: 0 0 10px 10px;
+}
+
+/* --- Header stat widgets --- */
+#information-widgets {
+  opacity: 0.9;
+}

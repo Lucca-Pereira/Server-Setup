@@ -1,0 +1,64 @@
+- Apps:
+    - Portainer:
+        description: Containers and logs
+        icon: portainer.png
+        href: https://<HOST>.<TAILNET>.ts.net:9443
+        server: local
+        container: portainer
+        showStats: true
+    - Ollama:
+        description: AI models API, port 11434
+        icon: ollama.png
+        href: http://<HOST>.<TAILNET>.ts.net:11434
+        server: local
+        container: ollama
+        showStats: true
+    - Minecraft:
+        description: <HOST>.<TAILNET>.ts.net:25565
+        icon: minecraft.png
+        server: local
+        container: minecraft
+        showStats: true
+- Printing:
+    - OctoPrint:
+        description: Ender V3, port 10000
+        icon: octoprint.png
+        href: https://<HOST>.<TAILNET>.ts.net:10000
+        server: local
+        container: octoprint
+        showStats: true
+    - Centauri Carbon:
+        description: Printer web UI, port 80
+        icon: mdi-printer-3d-nozzle-outline
+        href: http://<HOST>.<TAILNET>.ts.net
+        server: local
+        container: elegoo-connect-web-1
+        showStats: true
+    - OctoEverywhere:
+        description: Remote printing companion
+        icon: mdi-cloud-outline
+        server: local
+        container: elegoo-connect
+        showStats: true
+    - Centauri socket:
+        description: Port 3030 relay
+        icon: mdi-swap-horizontal
+        server: local
+        container: elegoo-connect-ws-1
+        showStats: true
+    - Centauri video:
+        description: Port 3031 relay
+        icon: mdi-webcam
+        server: local
+        container: elegoo-connect-video-1
+        showStats: true
+- System:
+    - Homepage:
+        description: This page
+        icon: homepage.png
+        server: local
+        container: homepage
+        showStats: true
+    - Files:
+        description: 'Samba shares on <HOST>'
+        icon: mdi-folder-network
